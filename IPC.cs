@@ -42,7 +42,7 @@ public sealed unsafe partial class Plugin
     private void RegisterIpc()
     {
         this.ipcGetVersion.RegisterFunc(() => IpcVersion);
-        this.ipcOpenPicker.RegisterFunc(this.OpenPickerFromIpc);
+        this.ipcOpenPicker.RegisterFunc(this.VierAIOpenPickerFromIpcToggle); // VierAI-fied: toggle on repeat OpenPicker
         this.ipcClosePicker.RegisterFunc(this.ClosePickerFromIpc);
         this.ipcGetHotkey.RegisterFunc(this.GetHotkeyFromIpc);
         this.ipcWatchInput.RegisterFunc(this.WatchInputFromIpc);
@@ -73,6 +73,7 @@ public sealed unsafe partial class Plugin
 
         this.ipcActiveOwner = owner;
         this.ipcActiveFrames = IpcWatchFrames;
+        this.VierAINoteWatchedOwner(owner); // VierAI-fied
         return true;
     }
 
@@ -85,12 +86,25 @@ public sealed unsafe partial class Plugin
         else
         {
             this.ipcActiveOwner = null;
-            this.ipcHotkeyWasDown = false;
+            if ((!this.ipcPopupOpen || string.IsNullOrWhiteSpace(this.ipcPopupOwner))
+                && this.ipcHotkeyWasDown
+                && (this.Config.ToggleHotkey.Length == 0 || !this.Config.ToggleHotkey.All(IsIpcKeyDown))) // VierAI-fied: preserve hotkey edge state across WatchInput expiry
+            {
+                this.ipcHotkeyWasDown = false;
+            }
         }
 
         var owner = this.ipcActiveOwner;
         if (string.IsNullOrWhiteSpace(owner))
         {
+            if (this.ipcPopupOpen && !string.IsNullOrWhiteSpace(this.ipcPopupOwner) && this.CheckIpcHotkey(this.Config.ToggleHotkey)) // VierAI-fied: allow hotkey toggle-close after WatchInput expires
+            {
+                this.ipcPopupOpen = false;
+                this.ipcPopupOwner = null;
+                this.ipcPopupRaiseFrames = 0;
+                return true;
+            }
+
             return false;
         }
 
@@ -221,19 +235,13 @@ public sealed unsafe partial class Plugin
         }
 
         var scale = ImGuiHelpers.GlobalScale;
-        var mousePos = ImGui.GetIO().MousePos;
-        var displaySize = ImGui.GetIO().DisplaySize;
-        if (mousePos.X < 0f || mousePos.Y < 0f || mousePos.X > displaySize.X || mousePos.Y > displaySize.Y)
-        {
-            mousePos = displaySize * 0.5f;
-        }
 
         this.CloseAllPopups(clearKeybindTarget: true);
         this.selectedPopupTab = PopupTab.Symbols;
         this.ipcPopupOwner = owner;
         this.ipcPopupOpen = true;
         this.ipcPopupAnchorSize = new Vector2(Math.Clamp(24f * scale, 18f * scale, 28f * scale));
-        this.ipcPopupAnchorPos = ClampPositionToScreen(mousePos + new Vector2(12f * scale, 12f * scale), this.ipcPopupAnchorSize);
+        this.ipcPopupAnchorPos = VierAIResolveIpcPopupAnchorPos(this.ipcPopupAnchorSize, scale); // VierAI-fied: viewport-aware clamping
         this.ipcPopupRaiseFrames = 12;
         this.popupClickGuardFrames = 2;
         return true;
@@ -261,6 +269,11 @@ public sealed unsafe partial class Plugin
             this.ipcPopupOpen = false;
             this.ipcPopupOwner = null;
             this.ipcPopupRaiseFrames = 0;
+            return;
+        }
+
+        if (this.VierAITryHandleInternalOwner(owner, symbol)) // VierAI-fied: clipboard / game chat fallback
+        {
             return;
         }
 

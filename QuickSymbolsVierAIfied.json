@@ -1,0 +1,18 @@
+{
+  "Author": "LatencyBryer",
+  "Name": "QuickSymbols (VierAI-fied)",
+  "InternalName": "QuickSymbolsVierAIfied",
+  "Punchline": "Adds a quick special-symbol picker beside the chat mode button. Unofficial VierAI-fied fork: /qs also works when the game chat is hidden (clipboard, or Chat 2 and XIM via the QuickSymbols IPC) (AI generated code).",
+  "Description": "Adds a Quick Symbols button beside the chat mode selector and other text inputs.",
+  "ApplicableVersion": "any",
+  "IconUrl": "https://raw.githubusercontent.com/VierAI/QuickSymbols/vierai/vierai/icon.png",
+  "Tags": [
+    "chat",
+    "symbols",
+    "utility",
+    "quick",
+    "ui"
+  ],
+  "RepoUrl": "https://github.com/VierAI/QuickSymbols",
+  "AcceptsFeedback": false
+}

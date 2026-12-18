@@ -303,7 +303,7 @@ QuickSymbols exposes an IPC surface for other plugins that want to open the pick
 | `QuickSymbols.GetVersion` | Function | Returns the current IPC version |
 | `QuickSymbols.GetHotkey` | Function | Returns the configured QuickSymbols hotkey |
 | `QuickSymbols.WatchInput` | Function | Marks another plugin's input as active for the QuickSymbols keybind |
-| `QuickSymbols.OpenPicker` | Function | Opens the picker for a specific owner key |
+| `QuickSymbols.OpenPicker` | Function | Opens the picker for a specific owner key, or toggles it closed if already open for that owner |
 | `QuickSymbols.ClosePicker` | Function | Closes the picker for a specific owner key |
 | `QuickSymbols.SymbolSelected` | Event | Sends the selected symbol back to the owner plugin |
 

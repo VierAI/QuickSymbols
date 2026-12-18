@@ -23,7 +23,7 @@ Use `QuickSymbols.GetVersion` if your plugin needs to check compatibility before
 | `QuickSymbols.GetVersion` | Function | Returns the current QuickSymbols IPC version. |
 | `QuickSymbols.GetHotkey` | Function | Returns the current picker hotkey configured by the user. |
 | `QuickSymbols.WatchInput` | Function | Marks a consumer plugin input as active for the QuickSymbols keybind. |
-| `QuickSymbols.OpenPicker` | Function | Opens the QuickSymbols picker for a specific owner key. |
+| `QuickSymbols.OpenPicker` | Function | Opens the QuickSymbols picker for a specific owner key, or toggles it closed if already open for that owner. |
 | `QuickSymbols.ClosePicker` | Function | Closes the picker for a specific owner key. |
 | `QuickSymbols.SymbolSelected` | Event | Notifies subscribers when the user selects a symbol. |
 
@@ -85,7 +85,7 @@ The watch behaves like a short-lived heartbeat. Call it while the input is activ
 
 ### `QuickSymbols.OpenPicker`
 
-Opens the QuickSymbols picker for a specific owner key.
+Opens the QuickSymbols picker for a specific owner key, or toggles it closed if the picker is already open for that same owner (with a brief ~300 ms debounce when just closed by an outside click so a toggle button does not immediately reopen it).
 
 The owner key is used so the receiving plugin can identify whether a selected symbol belongs to its own request.
 
@@ -94,7 +94,7 @@ var openPicker = pluginInterface.GetIpcSubscriber<string, bool>("QuickSymbols.Op
 var opened = openPicker.InvokeFunc("ExamplePlugin");
 ```
 
-Returns `true` when QuickSymbols accepted the request.
+Returns `true` when QuickSymbols accepted the open or toggle-close request.
 
 The picker may stay open after a symbol is selected, allowing the user to insert multiple symbols in a row. The consumer plugin can call `QuickSymbols.ClosePicker` when it wants to close it.
 

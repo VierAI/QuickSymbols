@@ -80,6 +80,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private const string CommandLong = "/quicksymbols";
     private const string CommandConfig = "/qsconfig";
 
+    private readonly HashSet<string> vierAIRegisteredCommands = new(StringComparer.OrdinalIgnoreCase); // VierAI-fied: M1 track commands registered by this instance
+
 
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
@@ -242,6 +244,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     public Plugin()
     {
+        VierAISettingsImport.TryImportOfficialSettings(PluginInterface, Log); // VierAI-fied: one-time settings import from the official QuickSymbols plugin
         this.Config = PluginInterface.GetPluginConfig() as PluginConfiguration ?? new PluginConfiguration();
         this.ConfigChanged();
 
@@ -302,9 +305,12 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi -= this.OpenConfigWindow;
         PluginInterface.UiBuilder.Draw -= this.Draw;
 
-        CommandManager.RemoveHandler(CommandShort);
-        CommandManager.RemoveHandler(CommandLong);
-        CommandManager.RemoveHandler(CommandConfig);
+        foreach (var command in this.vierAIRegisteredCommands) // VierAI-fied: M1 only remove commands this instance registered
+        {
+            CommandManager.RemoveHandler(command);
+        }
+
+        this.vierAIRegisteredCommands.Clear();
 
         this.UnregisterIpc();
         this.symbolFont?.Dispose();
@@ -321,18 +327,27 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             return;
         }
 
-        CommandManager.AddHandler(command, new CommandInfo(this.OnCommand)
+        if (CommandManager.AddHandler(command, new CommandInfo(this.OnCommand)
         {
             HelpMessage = helpMessage,
             ShowInHelp = true,
-        });
+        }))
+        {
+            this.vierAIRegisteredCommands.Add(command); // VierAI-fied: M1
+        }
     }
 
     private void OnCommand(string command, string args)
     {
         if (command.Equals(CommandConfig, StringComparison.OrdinalIgnoreCase) || args.Trim().Equals("config", StringComparison.OrdinalIgnoreCase))
         {
+            this.VierAILogCommandPath("Config"); // VierAI-fied
             this.configWindowOpen = true;
+            return;
+        }
+
+        if (this.VierAITryOpenCommandFallback()) // VierAI-fied: works without the native chat window
+        {
             return;
         }
 
@@ -363,7 +378,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             }
 
             this.keybindPopupAnchorPos = ClampPositionToScreen(mousePos + new Vector2(12f * scale, 12f * scale), this.keybindPopupAnchorSize);
+            this.VierAILogCommandPath("NativePopup"); // VierAI-fied
             this.OpenKeybindPopup();
+            return;
+        }
+
+        if (this.VierAITryOpenCommandFallback()) // VierAI-fied: works without the native chat window
+        {
             return;
         }
 
@@ -2096,8 +2117,9 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         var TofuInputPopup = false;
 
         // Chat Log button
-        if (this.TryGetNativeChatButtonPlacement(out var nPos, out var nSize, out colors))
+        if (this.TryGetNativeChatButtonPlacement(out var nPos, out var nSize, out var nativeColors)) // VierAI-fied: avoid clobbering theme colors when native chat is hidden
         {
+            colors = nativeColors;
             this.nativebPos = nPos;
             this.currentbSize = nSize;
             this.currentbPos = this.GetCurrentbPosition(nPos, nSize);
@@ -2732,10 +2754,17 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             posY = anchorPos.Y - pHeight - 8f * scale;
         }
 
-        posX = Math.Clamp(posX, 8f * scale, Math.Max(8f * scale, dSize.X - pWidth - 8f * scale));
-        posY = Math.Clamp(posY, 8f * scale, Math.Max(8f * scale, dSize.Y - pHeight - 8f * scale));
-
-        var popupPos = new Vector2(posX, posY);
+        Vector2 popupPos;
+        if (idSuffix == "Ipc")
+        {
+            popupPos = VierAIClampToMainViewport(new Vector2(posX, posY), new Vector2(pWidth, pHeight), scale); // VierAI-fied: viewport-aware clamping for IPC popup
+        }
+        else
+        {
+            posX = Math.Clamp(posX, 8f * scale, Math.Max(8f * scale, dSize.X - pWidth - 8f * scale));
+            posY = Math.Clamp(posY, 8f * scale, Math.Max(8f * scale, dSize.Y - pHeight - 8f * scale));
+            popupPos = new Vector2(posX, posY);
+        }
         if (idSuffix == "Keybind" && this.keybindPopupPosValid)
         {
             popupPos = ClampPositionToScreen(this.keybindPopupLivePos, new Vector2(pWidth, pHeight));
@@ -2774,10 +2803,9 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             beginCalled = true;
             if (windowVisible)
             {
-                if (keepAboveOtherPlugin && this.ipcPopupRaiseFrames > 0)
+                if (keepAboveOtherPlugin)
                 {
-                    ImGui.SetWindowFocus(popupWindowName);
-                    this.ipcPopupRaiseFrames--;
+                    this.VierAIMaintainIpcPopupFront(popupWindowName, new Vector2(pWidth, pHeight)); // VierAI-fied: keep IPC popup in front while open
                 }
 
                 var wPos = ImGui.GetWindowPos();
@@ -2867,6 +2895,10 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                     if (idSuffix == "Keybind")
                     {
                         this.keybindTextInput = null;
+                    }
+                    else if (idSuffix == "Ipc")
+                    {
+                        this.VierAIOnIpcPopupClosed(byOutsideClick: false); // VierAI-fied
                     }
                 }
 
@@ -2961,6 +2993,10 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                         if (idSuffix == "Keybind")
                         {
                             this.keybindTextInput = null;
+                        }
+                        else if (idSuffix == "Ipc")
+                        {
+                            this.VierAIOnIpcPopupClosed(byOutsideClick: true); // VierAI-fied
                         }
                     }
                 }
@@ -4573,7 +4609,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private readonly struct UiColors
     {
-        public static readonly UiColors Default = Dark;
+        public static UiColors Default => Dark; // VierAI-fied: property so it reads Dark after Dark is initialized (a readonly field here was default/transparent)
 
         private static readonly UiColors Dark = Create(
             popup: new Vector4(0.035f, 0.040f, 0.050f, 0.62f),
